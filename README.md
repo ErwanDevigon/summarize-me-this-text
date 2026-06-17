@@ -1,26 +1,29 @@
 # summarize-me-this-text
 
-**Local AI Text Summarizer**
+[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![llama.cpp](https://img.shields.io/badge/llama.cpp-supported-brightgreen)](https://github.com/ggerganov/llama.cpp)
 
-A clean and simple command-line tool that creates intelligent summaries of any text file using LLMs served with llama-server (e.g. Gemma-4 12B).
+**Text Summarizer**
 
+A clean and simple CLI tool that creates intelligent summaries of any text file using LLMs served with llama-server (e.g. Gemma-4 12B).
 ---
 
 ## ✨ Features
 
-- Summarizes any text file (.txt, .md, .log, transcripts, etc.)
-- Can use fully local AI (no API costs or data sharing)
-- Smart llama-server management (auto-start & auto-stop)
-- Saves summary in clean Markdown format
-- Simple and intuitive CLI
+- Summarizes any text file (`.txt`, `.md`, `.log`, transcripts, etc.)
+- Works with any LLM running through `llama-server` (local or remote)
+- Smart server management (auto-start & auto-stop when needed)
+- Clean Markdown output
+- Simple and intuitive interface
 
 ---
 
 ## Prerequisites
 
 - Python 3.10+
-- [llama.cpp](https://github.com/ggerganov/llama.cpp) built with `llama-server`
-- Gemma-4 12B (or any LLM)
+- [llama.cpp](https://github.com/ggerganov/llama.cpp) with `llama-server`
+- An LLM model (eg. Gemma-4 12B)
 
 ---
 

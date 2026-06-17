@@ -22,34 +22,27 @@ share/python-wheels/
 *.egg
 MANIFEST
 
-# Environnements virtuels
-venv/
+# Virtual environments
+.venv
 env/
+venv/
 ENV/
 env.bak/
 venv.bak/
-.venv/
 
-# Variables d'environnement
-.env
-.env.*
-
-# Logs
-*.log
-logs/
-
-# Éditeurs et IDE
+# IDE / Editor
 .vscode/
 .idea/
-*.code-workspace
+*.swp
+*.swo
+*~
 
-# macOS
+# Project specific
+*.log
 .DS_Store
+Thumbs.db
 
-# Jupyter
-.ipynb_checkpoints
-
-# Autres
-.cache
-.pytest_cache/
-transcripts/
+# Temporary test files
+test_*.txt
+test_*.md
+*.tmp
