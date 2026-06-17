@@ -4,7 +4,7 @@ class LocalSummarizer:
     def __init__(self, base_url: str = "http://localhost:8080/v1"):
         self.base_url = base_url.rstrip("/")
 
-    def _build_prompt(self, text: str, title: str, style: str = "structured") -> str:
+    def _build_prompt(self, text: str, title: str, style: str = "structured", language: str = "fr") -> str:
         style_instructions = {
             "concise": "Make a **very short** summary (300-500 words max). Get straight to the point.",
             "detailed": "Make a **complete and detailed** summary, keeping important nuances and examples.",
@@ -14,30 +14,34 @@ class LocalSummarizer:
         }
 
         instruction = style_instructions.get(style.lower(), style_instructions["structured"])
+        lang_name = "French" if language == "fr" else "English"
 
         return f"""You are an excellent document summarization assistant.
 
 **Requested style:** {style}
+**Language:** {lang_name} (answer in {lang_name} only)
+
 {instruction}
 
 **Rules:**
 - Be clear, objective and professional
 - Do not add any information not present in the text
-- Use natural and fluent language
+- Use natural and fluent language in {lang_name}
 
 **Document title:** {title}
 
 **Text to summarize:**
 {text[:32000]}
 """
-    def summarize(self, text: str, title: str = "Document", style: str = "structured") -> str:
-        prompt = self._build_prompt(text, title, style)
+
+    def summarize(self, text: str, title: str = "Document", style: str = "structured", language: str = "fr") -> str:
+        prompt = self._build_prompt(text, title, style, language)
 
         try:
             response = requests.post(
                 f"{self.base_url}/chat/completions",
                 json={
-                    "model": "local-model",   # Will use whatever is loaded in llama.cpp
+                    "model": "local-model",
                     "messages": [
                         {"role": "system", "content": "You are a precise, structured and concise technical assistant."},
                         {"role": "user", "content": prompt}

@@ -39,6 +39,8 @@ def main():
     parser.add_argument("--output", "-o", help="Output directory (default: same as source)")
     parser.add_argument("--style", "-s", choices=["concise", "detailed", "structured", "bullets", "transcript"],
                         default="structured", help="Summary style (default: structured)")
+    parser.add_argument("--lang", "-l", choices=["fr", "en"], default="fr",
+                        help="Language of the summary (default: fr)")
     parser.add_argument("--keep-server", action="store_true",
                         help="Do not stop the llama.cpp server at the end")
     parser.add_argument("--no-server-management", action="store_true",
@@ -73,7 +75,7 @@ def main():
 
     print(f"📁 Found {len(files)} file(s) to process.\n")
 
-    # Output directory (default = same as source)
+    # Output directory
     if args.output:
         output_dir = Path(args.output).expanduser().resolve()
     else:
@@ -82,7 +84,7 @@ def main():
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"💾 Summaries will be saved to: {output_dir}\n")
 
-    # LLM Server management
+    # LLM Server
     server_manager = None
     if not args.no_server_management:
         server_manager = LlamaServerManager()
@@ -100,16 +102,23 @@ def main():
                 print("   ⏭️  File too short, skipped.")
                 continue
 
-            print(f"   🤖 Generating summary (style: {args.style})...")
-            summary = summarizer.summarize(text, title=file_path.stem, style=args.style)
+            print(f"   🤖 Generating summary (style: {args.style}, lang: {args.lang})...")
+            summary = summarizer.summarize(
+                text, 
+                title=file_path.stem, 
+                style=args.style,
+                language=args.lang
+            )
 
-            # Filename includes style → multiple summaries can coexist
+            # Filename includes style and language
             style_suffix = f" [{args.style}]" if args.style != "structured" else ""
-            summary_file = output_dir / f"{file_path.stem} - Summary{style_suffix}.md"
+            lang_suffix = f" [{args.lang}]" if args.lang != "fr" else ""
+            summary_file = output_dir / f"{file_path.stem} - Summary{style_suffix}{lang_suffix}.md"
 
             with open(summary_file, "w", encoding="utf-8") as f:
                 f.write(f"# Summary: {file_path.stem}\n\n")
                 f.write(f"**Style:** {args.style}\n")
+                f.write(f"**Language:** {args.lang}\n")
                 f.write(f"**Source:** {file_path}\n\n")
                 f.write(summary)
 
@@ -119,7 +128,6 @@ def main():
         except Exception as e:
             print(f"   ❌ Error on {file_path.name}: {e}\n")
 
-    # Stop server
     if server_manager and not args.keep_server and not args.no_server_management:
         server_manager.stop_if_needed()
 

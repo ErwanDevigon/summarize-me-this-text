@@ -13,9 +13,10 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 ## ✨ Features
 
 - Process **single file** or **entire folder** at once
-- Default output = same directory as the source file(s)
+- Default output directory = same folder as the source file(s)
 - Multiple summary styles with `--style`
-- Style included in filename (`[concise]`, `[bullets]`, etc.) → multiple summaries can coexist
+- Language selection (`--lang fr|en`) — **French by default**
+- Style + language suffix in filename → multiple summaries can coexist
 - Drag & drop / copy-paste friendly
 - Smart llama-server management (`--keep-server`, `--no-server-management`)
 - Works with **any model** loaded in llama-server
@@ -70,8 +71,8 @@ rezm my_document.txt
 rezm MyTexts/
 
 # With options
-rezm transcript.srt --style transcript
-rezm folder/ --style concise --output ./my_summaries
+rezm transcript.srt --style transcript --lang fr
+rezm folder/ --style concise --lang en
 ```
 
 ### Available Styles
@@ -97,11 +98,11 @@ rezm folder/ --style concise --output ./my_summaries
 💾 Summaries will be saved to: ~/MyTexts
 
 📄 [1/3] article.txt
-   🤖 Generating summary (style: structured)...
+   🤖 Generating summary (style: structured, lang: fr)...
    ✅ Saved → article - Summary.md
 
 📄 [2/3] podcast.srt
-   🤖 Generating summary (style: transcript)...
+   🤖 Generating summary (style: transcript, lang: fr)...
    ✅ Saved → podcast - Summary [transcript].md
 
 🎉 Done! 3 summary(ies) generated
