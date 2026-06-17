@@ -1,30 +1,45 @@
 import requests
-from pathlib import Path
 
 class LocalSummarizer:
     def __init__(self, base_url: str = "http://localhost:8080/v1"):
         self.base_url = base_url.rstrip("/")
 
-    def summarize(self, text: str, title: str = "Document") -> str:
-        prompt = f"""Tu es un excellent assistant. Fais un résumé clair, structuré et professionnel du texte suivant.
+    def _build_prompt(self, text: str, title: str, style: str = "structured") -> str:
+        style_instructions = {
+            "concise": "Make a **very short** summary (300-500 words max). Get straight to the point.",
+            "detailed": "Make a **complete and detailed** summary, keeping important nuances and examples.",
+            "structured": "Use clear structure with ## headings, bullet points and sections: Key Points • Details • Conclusions.",
+            "bullets": "Summarize **only in well-organized bullet points**.",
+            "transcript": "Summarize this video transcript: main themes, key takeaways, important moments and overall tone."
+        }
 
-**Consignes :**
-- Utilise des titres et des puces pour une bonne lisibilité
-- Mets en avant les idées principales, les points clés et les conclusions
-- Sois concis mais complet
+        instruction = style_instructions.get(style.lower(), style_instructions["structured"])
 
-Titre : {title}
+        return f"""You are an excellent document summarization assistant.
 
-Texte :
-{text[:30000]}"""
+**Requested style:** {style}
+{instruction}
+
+**Rules:**
+- Be clear, objective and professional
+- Do not add any information not present in the text
+- Use natural and fluent language
+
+**Document title:** {title}
+
+**Text to summarize:**
+{text[:32000]}
+"""
+    def summarize(self, text: str, title: str = "Document", style: str = "structured") -> str:
+        prompt = self._build_prompt(text, title, style)
 
         try:
             response = requests.post(
                 f"{self.base_url}/chat/completions",
                 json={
-                    "model": "gemma4",
+                    "model": "local-model",   # Will use whatever is loaded in llama.cpp
                     "messages": [
-                        {"role": "system", "content": "Tu es un assistant technique précis et structuré."},
+                        {"role": "system", "content": "You are a precise, structured and concise technical assistant."},
                         {"role": "user", "content": prompt}
                     ],
                     "temperature": 0.3,
@@ -34,10 +49,10 @@ Texte :
             )
 
             if response.status_code == 200:
-                return response.json()['choices'][0]['message']['content']
+                return response.json()['choices'][0]['message']['content'].strip()
             else:
-                return f"Erreur {response.status_code}: Impossible de générer le résumé."
+                return f"HTTP Error {response.status_code}"
         except requests.exceptions.ConnectionError:
-            return "❌ Impossible de se connecter à llama-server."
+            return "❌ Could not connect to llama-server (port 8080)."
         except Exception as e:
-            return f"Erreur : {e}"
+            return f"Unexpected error: {e}"

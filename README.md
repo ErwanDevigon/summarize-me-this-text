@@ -6,16 +6,20 @@
 
 **Text Summarizer**
 
-A clean and simple CLI tool that creates intelligent summaries of any text file using LLMs served with llama-server (e.g. Gemma-4 12B).
+A clean and simple CLI tool that creates intelligent summaries of any text file **or entire folder** using any LLM served with llama-server.
+
 ---
 
 ## ✨ Features
 
-- Summarizes any text file (`.txt`, `.md`, `.log`, transcripts, etc.)
-- Works with any LLM running through `llama-server` (local or remote)
-- Smart server management (auto-start & auto-stop when needed)
-- Clean Markdown output
-- Simple and intuitive interface
+- Process **single file** or **entire folder** at once
+- Default output = same directory as the source file(s)
+- Multiple summary styles with `--style`
+- Style included in filename (`[concise]`, `[bullets]`, etc.) → multiple summaries can coexist
+- Drag & drop / copy-paste friendly
+- Smart llama-server management (`--keep-server`, `--no-server-management`)
+- Works with **any model** loaded in llama-server
+- Clean Markdown output with metadata
 
 ---
 
@@ -23,7 +27,7 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 
 - Python 3.10+
 - [llama.cpp](https://github.com/ggerganov/llama.cpp) with `llama-server`
-- An LLM model (eg. Gemma-4 12B)
+- An LLM model (Gemma, Llama, Mistral, Qwen, etc.)
 
 ---
 
@@ -34,17 +38,21 @@ cd ~/Projets/summarize-me-this-text
 pip install -e .
 ```
 
-### Recommended Alias
+---
 
-Add to your `~/.bashrc` or `~/.zshrc`:
+### Recommended Aliases
+
+Add to your `~/.zshrc` or `~/.bashrc`:
 
 ```bash
-alias summarize-me="summarize-me"
+alias rezm="summarize-me-this-text"
+alias smt="summarize-me-this-text"
 ```
 
 Then reload:
+
 ```bash
-source ~/.bashrc
+source ~/.zshrc
 ```
 
 ---
@@ -53,11 +61,28 @@ source ~/.bashrc
 
 ```bash
 # Interactive mode (recommended)
-summarize-me
+rezm
 
-# Or with file path directly
-summarize-me "~/Downloads/my_transcript.txt"
+# Single file
+rezm my_document.txt
+
+# Entire folder
+rezm MyTexts/
+
+# With options
+rezm transcript.srt --style transcript
+rezm folder/ --style concise --output ./my_summaries
 ```
+
+### Available Styles
+
+| Style         | Best for                     | Description |
+|---------------|------------------------------|-----------|
+| `structured`  | Default                      | Headings + sections + bullets |
+| `concise`     | Quick overview               | Short and to the point |
+| `detailed`    | Deep analysis                | Full details and nuances |
+| `bullets`     | Notes & lists                | Only hierarchical bullet points |
+| `transcript`  | Video/meeting transcripts    | Themes, takeaways, key moments |
 
 ---
 
@@ -67,24 +92,27 @@ summarize-me "~/Downloads/my_transcript.txt"
 📝 summarize-me-this-text
 =======================================================================
 
-Please enter the path to the text file you want to summarize:
-> ~/Downloads/transcript.txt
+📁 Found 3 file(s) to process.
 
-✅ File loaded: transcript.txt (52,341 characters)
+💾 Summaries will be saved to: ~/MyTexts
 
-🤖 Generating AI summary with Gemma-4 12B...
-✅ Summary saved → transcript - Summary.md
+📄 [1/3] article.txt
+   🤖 Generating summary (style: structured)...
+   ✅ Saved → article - Summary.md
 
-🎉 Done!
+📄 [2/3] podcast.srt
+   🤖 Generating summary (style: transcript)...
+   ✅ Saved → podcast - Summary [transcript].md
+
+🎉 Done! 3 summary(ies) generated
 ```
 
 ---
 
 ## License
 
-MIT License
+MIT License — see the [LICENSE](LICENSE) file for details.
 
 ---
 
 **Author:** Erwan Devigon
-

@@ -1,16 +1,15 @@
 [project]
 name = "summarize-me-this-text"
-version = "0.1.0"
-description = "Résumé intelligent d'un fichier texte avec IA locale (Gemma-4 12B)"
-readme = "README.md"
+version = "2.0.0"
+description = "Local AI text summarizer - Fast and user-friendly with Gemma-4 12B"
 requires-python = ">=3.10"
-dependencies = [
-    "requests",
-]
+dependencies = ["requests"]
 
 [project.scripts]
-summarize-me = "summarize_me_this_text.main:main"
+summarize-me-this-text = "summarize_me_this_text.main:main"
+rezm = "summarize_me_this_text.main:main"
+smt = "summarize_me_this_text.main:main"   # keep it as bonus
 
-[build-system]
-requires = ["setuptools>=45", "wheel"]
-build-backend = "setuptools.build_meta"
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["summarize_me_this_text*"]
