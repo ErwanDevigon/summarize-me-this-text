@@ -1,0 +1,16 @@
+[project]
+name = "summarize-me-this-text"
+version = "0.1.0"
+description = "Résumé intelligent d'un fichier texte avec IA locale (Gemma-4 12B)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "requests",
+]
+
+[project.scripts]
+summarize-me = "summarize_me_this_text.main:main"
+
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
