@@ -40,12 +40,12 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 git clone https://github.com/ErwanDevigon/summarize-me-this-text.git
 
 # 2. Create virtual environment and install in editable mode
-cd ~/Projets/summarize-youtube-video
+cd ~/Projets/summarize-me-this-text
 rm -rf venv
 python3 -m venv venv
 source venv/bin/activate
 
-cd ~/Projets/summarize-me-this-text && pip install -e .
+pip install -e .
 ```
 
 ---
