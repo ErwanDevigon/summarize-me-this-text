@@ -26,11 +26,11 @@ class LlamaServerManager:
 
     def start(self):
         if self.is_running():
-            print("✅ llama-server déjà en cours sur le port 8080")
+            print("✅ llama-server is already running on port 8080")
             self.was_already_running = True
             return True
 
-        print("🚀 Démarrage de llama-server (Gemma-4 12B)...")
+        print("🚀 Starting llama-server (Gemma-4 12B)...")
         try:
             model_path = Path("~/llama.cpp/models/LLMs/Gemma/gemma4-12b-Q4_K_M.gguf").expanduser()
             server_path = Path("~/llama.cpp/build/bin/llama-server").expanduser()
@@ -49,18 +49,18 @@ class LlamaServerManager:
                 "-np", "3"
             ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-            print("   Attente du démarrage (10 secondes)...")
+            print("   Waiting for server startup (10 seconds)...")
             time.sleep(10)
             return True
         except Exception as e:
-            print(f"❌ Impossible de démarrer llama-server : {e}")
+            print(f"❌ Failed to start llama-server: {e}")
             return False
 
     def stop_if_needed(self):
         if self.server_process and not self.was_already_running:
-            print("\n🛑 Arrêt de llama-server...")
+            print("\n🛑 Stopping llama-server...")
             try:
                 os.kill(self.server_process.pid, signal.SIGTERM)
-                print("   Serveur arrêté.")
+                print("✅ Server stopped.")
             except:
                 pass

@@ -14,7 +14,7 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 
 - Process **single file** or **entire folder** at once
 - Default output directory = same folder as the source file(s)
-- Multiple summary styles with `--style`
+- **3 summaries by default** (Detailed + Structured + Bullets)
 - Language selection (`--lang fr|en`) — **French by default**
 - Style + language suffix in filename → multiple summaries can coexist
 - Drag & drop / copy-paste friendly
@@ -27,6 +27,7 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 ## Prerequisites
 
 - Python 3.10+
+- python3-venv
 - [llama.cpp](https://github.com/ggerganov/llama.cpp) with `llama-server`
 - An LLM model (Gemma, Llama, Mistral, Qwen, etc.)
 
@@ -35,8 +36,16 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 ## Installation
 
 ```bash
-cd ~/Projets/summarize-me-this-text
-pip install -e .
+# 1. Clone the repositories
+git clone https://github.com/ErwanDevigon/summarize-me-this-text.git
+
+# 2. Create virtual environment and install in editable mode
+cd ~/Projets/summarize-youtube-video
+rm -rf venv
+python3 -m venv venv
+source venv/bin/activate
+
+cd ~/Projets/summarize-me-this-text && pip install -e .
 ```
 
 ---
@@ -46,44 +55,80 @@ pip install -e .
 Add to your `~/.zshrc` or `~/.bashrc`:
 
 ```bash
-alias rezm="summarize-me-this-text"
-alias smt="summarize-me-this-text"
+# Alias summarize-me-this-text
+rezm() {
+    local project_dir="$HOME/Projets/summarize-me-this-text"
+    local venv_bin="$project_dir/venv/bin/summarize-me-this-text"
+
+    # Si on est déjà dans le bon venv → on lance directement
+    if [[ "$VIRTUAL_ENV" == "$project_dir/venv" ]]; then
+        summarize-me-this-text "$@"
+        return
+    fi
+
+    # Sinon on active le venv et on lance
+    if [[ -f "$venv_bin" ]]; then
+        # On lance dans un sous-shell pour ne pas polluer l'environnement actuel
+        (
+            source "$project_dir/venv/bin/activate"
+            summarize-me-this-text "$@"
+        )
+    else
+        echo "❌ venv non trouvé à $project_dir/venv"
+        echo "   Exécute d'abord : cd $project_dir && python3 -m venv venv && pip install -e ."
+    fi
+}
 ```
-
-Then reload:
-
+> After adding the alias, run 
+```bash
+source ~/.bashrc
+```
+or 
 ```bash
 source ~/.zshrc
 ```
+(or restart your terminal).
 
 ---
 
 ## Usage
 
 ```bash
-# Interactive mode (recommended)
-rezm
-
-# Single file
+# Generate 3 summaries (default behavior)
 rezm my_document.txt
 
-# Entire folder
-rezm MyTexts/
+# Generate only one style
+rezm transcript.txt -s bullets
+rezm article.md --style detailed --lang en
 
-# With options
-rezm transcript.srt --style transcript --lang fr
-rezm folder/ --style concise --lang en
+# Process entire folder
+rezm MyNotes/
+
+# Other options
+rezm podcast.srt --style transcript --lang fr
 ```
+
+### Options
+
+| Option           | Description |
+|------------------|-----------|
+| `-s, --style`    | Summary style. If omitted → generates **3 versions** |
+| `-l, --lang`     | Language (`fr` or `en`, default: `fr`) |
+| `-o, --output`   | Output directory (default: `~/transcripts`) |
+| `--keep-server`  | Do not stop the llama-server after running |
+Note: if the llama-server is already running it won't be stopped by rezmyt.
 
 ### Available Styles
 
-| Style         | Best for                     | Description |
-|---------------|------------------------------|-----------|
-| `structured`  | Default                      | Headings + sections + bullets |
-| `concise`     | Quick overview               | Short and to the point |
-| `detailed`    | Deep analysis                | Full details and nuances |
-| `bullets`     | Notes & lists                | Only hierarchical bullet points |
-| `transcript`  | Video/meeting transcripts    | Themes, takeaways, key moments |
+| Style         | Behavior                              | Best for                     |
+|---------------|---------------------------------------|------------------------------|
+| `structured`  | Headings + sections + bullets         | Default, general use         |
+| `detailed`    | Complete and nuanced                  | Deep analysis                |
+| `bullets`     | Only clean bullet points              | Notes and quick lists        |
+| `concise`     | Very short summary                    | Quick overview               |
+| `transcript`  | Optimized for video/meeting notes     | Transcripts                  |
+
+**Note:** If you don't specify `--style`, the tool generates **all three** (Detailed, Structured, Bullets).
 
 ---
 
@@ -95,17 +140,15 @@ rezm folder/ --style concise --lang en
 
 📁 Found 3 file(s) to process.
 
-💾 Summaries will be saved to: ~/MyTexts
+💾 Summaries will be saved to: ~/Documents
 
-📄 [1/3] article.txt
-   🤖 Generating summary (style: structured, lang: fr)...
-   ✅ Saved → article - Summary.md
+📄 [1/3] lecture_notes.txt
+   🤖 Generating 3 summaries (detailed + structured + bullets)...
+   ✅ Saved → lecture_notes - Detailed Summary.md
+   ✅ Saved → lecture_notes - Structured Summary.md
+   ✅ Saved → lecture_notes - Bullets Summary.md
 
-📄 [2/3] podcast.srt
-   🤖 Generating summary (style: transcript, lang: fr)...
-   ✅ Saved → podcast - Summary [transcript].md
-
-🎉 Done! 3 summary(ies) generated
+🎉 Done! 3 file(s) processed → 9 summaries generated
 ```
 
 ---
