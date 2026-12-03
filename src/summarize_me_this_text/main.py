@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-import sys
+"""summarize-me-this-text — local AI text summarizer CLI."""
+
+from __future__ import annotations
+
 import argparse
+import sys
 from pathlib import Path
 
-from summarize_me_this_text.summarizer import LocalSummarizer
 from summarize_me_this_text.llama_server_manager import LlamaServerManager
+from summarize_me_this_text.summarizer import LocalSummarizer, SummarizeError
+
+TEXT_EXTENSIONS = {".txt", ".md", ".log", ".srt", ".transcript", ".csv", ".json"}
 
 
-def get_files_to_process(path: Path):
-    """Return list of files to process"""
+def get_files_to_process(path: Path) -> list[Path]:
     if path.is_file():
         return [path]
-    
     if path.is_dir():
-        extensions = {'.txt', '.md', '.log', '.srt', '.transcript', '.csv', '.json'}
-        return sorted([
-            f for f in path.rglob("*") 
-            if f.is_file() and f.suffix.lower() in extensions
-        ])
-    
+        return sorted(
+            f
+            for f in path.rglob("*")
+            if f.is_file() and f.suffix.lower() in TEXT_EXTENSIONS
+        )
     return []
 
 
@@ -26,96 +29,148 @@ def get_default_output_dir(source_path: Path) -> Path:
     return source_path.parent if source_path.is_file() else source_path
 
 
-def main():
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="📝 summarize-me-this-text - Local AI Text Summarizer",
-        formatter_class=argparse.RawDescriptionHelpFormatter
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("input", nargs="?", help="File or folder to summarize")
     parser.add_argument("--path", "-p", help="Path to file or folder")
     parser.add_argument("--output", "-o", help="Output directory")
-    parser.add_argument("--style", "-s", 
-                        choices=["concise", "detailed", "structured", "bullets", "transcript"],
-                        help="Summary style. If not specified, generates all 3 (detailed + structured + bullets)")
-    parser.add_argument("--lang", "-l", choices=["fr", "en"], default="fr",
-                        help="Language of the summary (default: fr)")
-    parser.add_argument("--keep-server", action="store_true",
-                        help="Do not stop the llama.cpp server at the end")
-    parser.add_argument("--no-server-management", action="store_true",
-                        help="Do not manage server (assume it's already running)")
-    
-    args = parser.parse_args()
+    parser.add_argument(
+        "--style",
+        "-s",
+        choices=["concise", "detailed", "structured", "bullets", "transcript"],
+        help="Summary style. If not specified, generates all 3 "
+        "(detailed + structured + bullets)",
+    )
+    parser.add_argument(
+        "--lang",
+        "-l",
+        choices=["fr", "en"],
+        default="fr",
+        help="Language of the summary (default: fr)",
+    )
+    parser.add_argument(
+        "--keep-server",
+        action="store_true",
+        help="Do not stop the llama.cpp server if this process started it",
+    )
+    parser.add_argument(
+        "--no-server-management",
+        action="store_true",
+        help="Do not start/stop server (must already be healthy)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Prefer this llama-server port (default: auto-detect 8000 then 8080)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
 
     print("📝 summarize-me-this-text")
     print("=" * 70)
     print("Local AI Text Summarizer via llama.cpp\n")
 
-    # Get input path
     input_path = args.path or args.input
     if not input_path:
         print("🔍 No path provided. Please enter a file or folder path:")
-        input_path = input("> ").strip().strip('"\'')
+        input_path = input("> ").strip().strip("\"'")
         if not input_path:
             print("❌ No path entered.")
-            sys.exit(1)
+            return 1
 
     path = Path(input_path).expanduser().resolve()
-
     if not path.exists():
         print(f"❌ Path not found: {path}")
-        sys.exit(1)
+        return 1
 
     files = get_files_to_process(path)
     if not files:
         print("❌ No supported text files found.")
-        sys.exit(1)
+        return 1
 
     print(f"📁 Found {len(files)} file(s) to process.\n")
 
-    # Output directory
-    output_dir = Path(args.output).expanduser().resolve() if args.output else get_default_output_dir(path)
+    output_dir = (
+        Path(args.output).expanduser().resolve()
+        if args.output
+        else get_default_output_dir(path)
+    )
     output_dir.mkdir(parents=True, exist_ok=True)
     print(f"💾 Summaries will be saved to: {output_dir}\n")
 
-    # LLM Server
-    server_manager = None
-    if not args.no_server_management:
-        server_manager = LlamaServerManager()
-        server_manager.start()
+    server_manager: LlamaServerManager | None = None
+    base_url: str
 
-    summarizer = LocalSummarizer()
+    if args.no_server_management:
+        ports = (args.port,) if args.port else (8000, 8080)
+        from summarize_me_this_text.llama_server_manager import (
+            base_url_for_port,
+            find_healthy_port,
+        )
+
+        port = find_healthy_port(ports)
+        if port is None:
+            print(f"❌ No healthy llama-server on ports {ports}")
+            return 1
+        base_url = base_url_for_port(port)
+        print(f"✅ Using existing llama-server on port {port}")
+    else:
+        server_manager = LlamaServerManager(port=args.port)
+        if not server_manager.start():
+            return 1
+        base_url = server_manager.base_url
+
+    print(f"   API: {base_url}\n")
+    summarizer = LocalSummarizer(base_url=base_url)
+    styles = (args.style,) if args.style else None
 
     processed = 0
-    for file_path in files:
-        try:
-            print(f"📄 [{processed+1}/{len(files)}] {file_path.name}")
-            text = file_path.read_text(encoding="utf-8")
-            
-            if len(text) < 50:
+    failed = 0
+    last_styles_count = 0
+
+    try:
+        for index, file_path in enumerate(files, start=1):
+            print(f"📄 [{index}/{len(files)}] {file_path.name}")
+            try:
+                text = file_path.read_text(encoding="utf-8")
+            except OSError as e:
+                print(f"   ❌ Cannot read file: {e}\n")
+                failed += 1
+                continue
+
+            if len(text.strip()) < 50:
                 print("   ⏭️  File too short, skipped.")
                 continue
 
             if args.style:
-                # Single style mode
                 print(f"   🤖 Generating {args.style} summary...")
-                summaries = {args.style: summarizer.summarize(
-                    text, 
-                    title=file_path.stem, 
-                    language=args.lang
-                )[args.style]}   # Only keep the requested style
             else:
-                # Default: 3 styles
                 print("   🤖 Generating 3 summaries (detailed + structured + bullets)...")
-                summaries = summarizer.summarize(
-                    text, 
-                    title=file_path.stem, 
-                    language=args.lang
-                )
 
-            # Save file(s)
+            try:
+                summaries = summarizer.summarize(
+                    text,
+                    title=file_path.stem,
+                    language=args.lang,
+                    styles=styles,
+                )
+            except SummarizeError as e:
+                print(f"   ❌ {e}\n")
+                failed += 1
+                continue
+
             for style, content in summaries.items():
-                summary_file = output_dir / f"{file_path.stem} - {style.capitalize()} Summary.md"
-                
+                summary_file = (
+                    output_dir
+                    / f"{file_path.stem} - {style.capitalize()} Summary ({args.lang}).md"
+                )
                 header = f"""# Summary: {file_path.stem}
 
 **Style:** {style}
@@ -129,17 +184,28 @@ def main():
                 print(f"   ✅ Saved → {summary_file.name}")
 
             processed += 1
+            last_styles_count = len(summaries)
             print()
+    finally:
+        if server_manager is not None and not args.keep_server:
+            server_manager.stop_if_needed()
+        elif args.keep_server:
+            print("🔄 Server kept running (--keep-server)")
 
-        except Exception as e:
-            print(f"   ❌ Error on {file_path.name}: {e}\n")
+    if processed == 0:
+        print(f"❌ Done with failures. 0 file(s) processed, {failed} failed.")
+        return 1
 
-    if server_manager and not args.keep_server and not args.no_server_management:
-        server_manager.stop_if_needed()
-
-    styles_count = len(summaries) if 'summaries' in locals() else 1
-    print(f"🎉 Done! {processed} file(s) processed → {processed * styles_count} summary(ies) generated in {output_dir}")
+    total = processed * last_styles_count
+    print(
+        f"✅ Done! {processed} file(s) processed → "
+        f"{total} summary(ies) in {output_dir}"
+    )
+    if failed:
+        print(f"⚠️  {failed} file(s) failed.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

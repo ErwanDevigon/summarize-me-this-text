@@ -19,6 +19,8 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 - Style + language suffix in filename → multiple summaries can coexist
 - Drag & drop / copy-paste friendly
 - Smart llama-server management (`--keep-server`, `--no-server-management`)
+- Auto-detects a healthy `llama-server` on **8000** then **8080**
+- Fails hard (non-zero exit) if the server or summaries fail — no fake success
 - Works with **any model** loaded in llama-server
 - Clean Markdown output with metadata
 
@@ -58,25 +60,9 @@ Add to your `~/.zshrc` or `~/.bashrc`:
 # Alias summarize-me-this-text
 rezm() {
     local project_dir="$HOME/Projets/summarize-me-this-text"
-    local venv_bin="$project_dir/venv/bin/summarize-me-this-text"
-
-    # Si on est déjà dans le bon venv → on lance directement
-    if [[ "$VIRTUAL_ENV" == "$project_dir/venv" ]]; then
-        summarize-me-this-text "$@"
-        return
-    fi
-
-    # Sinon on active le venv et on lance
-    if [[ -f "$venv_bin" ]]; then
-        # On lance dans un sous-shell pour ne pas polluer l'environnement actuel
-        (
-            source "$project_dir/venv/bin/activate"
-            summarize-me-this-text "$@"
-        )
-    else
-        echo "❌ venv non trouvé à $project_dir/venv"
-        echo "   Exécute d'abord : cd $project_dir && python3 -m venv venv && pip install -e ."
-    fi
+    cd "$project_dir"
+    source venv/bin/activate
+    summarize-me-this-text "$@"
 }
 ```
 > After adding the alias, run 
@@ -114,9 +100,12 @@ rezm podcast.srt --style transcript --lang fr
 |------------------|-----------|
 | `-s, --style`    | Summary style. If omitted → generates **3 versions** |
 | `-l, --lang`     | Language (`fr` or `en`, default: `fr`) |
-| `-o, --output`   | Output directory (default: `~/transcripts`) |
-| `--keep-server`  | Do not stop the llama-server after running |
-Note: if the llama-server is already running it won't be stopped by rezmyt.
+| `-o, --output`   | Output directory (default: same folder as source) |
+| `--port`         | Prefer this llama-server port (default: auto 8000 → 8080) |
+| `--keep-server`  | Do not stop the llama-server if this tool started it |
+| `--no-server-management` | Assume a healthy server is already running |
+
+Note: if llama-server was already running, this tool will not stop it.
 
 ### Available Styles
 
