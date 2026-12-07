@@ -7,6 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from summarize_me_this_text.focus import ask_focus_theme, suggest_focus_label
 from summarize_me_this_text.llama_server_manager import LlamaServerManager
 from summarize_me_this_text.summarizer import LocalSummarizer, SummarizeError
 
@@ -52,6 +53,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Language of the summary (default: fr)",
     )
     parser.add_argument(
+        "-f",
+        "--focus",
+        default=None,
+        help="Thematic focus for the summary (skip interactive ask)",
+    )
+    parser.add_argument(
         "--keep-server",
         action="store_true",
         help="Do not stop the llama.cpp server if this process started it",
@@ -76,6 +83,12 @@ def main(argv: list[str] | None = None) -> int:
     print("📝 summarize-me-this-text")
     print("=" * 70)
     print("Local AI Text Summarizer via llama.cpp\n")
+
+    # Ask focus immediately — before file scan / server wait
+    focus = ask_focus_theme(args.focus)
+    if focus:
+        print(f"🎯 Focus: {focus}")
+    print()
 
     input_path = args.path or args.input
     if not input_path:
@@ -127,7 +140,16 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         base_url = server_manager.base_url
 
-    print(f"   API: {base_url}\n")
+    print(f"   API: {base_url}")
+    focus_label = None
+    if focus:
+        print("🏷️  Asking model for filename keywords...")
+        focus_label = suggest_focus_label(
+            focus, base_url=base_url, language=args.lang
+        )
+        print(f"   File label: {focus_label}")
+    print()
+
     summarizer = LocalSummarizer(base_url=base_url)
     styles = (args.style,) if args.style else None
 
@@ -160,22 +182,25 @@ def main(argv: list[str] | None = None) -> int:
                     title=file_path.stem,
                     language=args.lang,
                     styles=styles,
+                    focus=focus,
                 )
             except SummarizeError as e:
                 print(f"   ❌ {e}\n")
                 failed += 1
                 continue
 
+            mid = f" - {focus_label}" if focus_label else ""
             for style, content in summaries.items():
                 summary_file = (
                     output_dir
-                    / f"{file_path.stem} - {style.capitalize()} Summary ({args.lang}).md"
+                    / f"{file_path.stem}{mid} - {style.capitalize()} Summary ({args.lang}).md"
                 )
+                focus_line = f"**Focus:** {focus}\n" if focus else ""
                 header = f"""# Summary: {file_path.stem}
 
 **Style:** {style}
 **Language:** {args.lang}
-**Source:** {file_path.name}
+{focus_line}**Source:** {file_path.name}
 
 ---
 

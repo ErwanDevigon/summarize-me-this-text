@@ -1,4 +1,4 @@
-# summarize-me-this-text
+# summarize-me-this-text v2.4
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -16,6 +16,8 @@ A clean and simple CLI tool that creates intelligent summaries of any text file 
 - Default output directory = same folder as the source file(s)
 - **3 summaries by default** (Detailed + Structured + Bullets)
 - Language selection (`--lang fr|en`) — **French by default**
+- Optional **thematic focus** asked immediately at start (before server)
+- Model invents a short **1–3 word filename label** when a focus is set
 - Style + language suffix in filename → multiple summaries can coexist
 - Drag & drop / copy-paste friendly
 - Smart llama-server management (`--keep-server`, `--no-server-management`)
@@ -92,7 +94,20 @@ rezm MyNotes/
 
 # Other options
 rezm podcast.srt --style transcript --lang fr
+rezm interview.txt -f "impact de l'IA sur le travail"
 ```
+
+### Thematic focus
+
+Asked immediately at startup (before scanning files / starting the server):
+
+> 🎯 If you want to Focus on a particular point, write it here. (Optional. leave empty to skip to broad summaries)
+
+- **Enter** empty → classic full summary
+- Text → summarize **only** that theme
+- With a focus, the model invents a 1–3 word filename label
+
+Example: `interview - IA emploi - Detailed Summary (fr).md`
 
 ### Options
 
@@ -100,6 +115,7 @@ rezm podcast.srt --style transcript --lang fr
 |------------------|-----------|
 | `-s, --style`    | Summary style. If omitted → generates **3 versions** |
 | `-l, --lang`     | Language (`fr` or `en`, default: `fr`) |
+| `-f, --focus`    | Thematic focus (skips the interactive ask) |
 | `-o, --output`   | Output directory (default: same folder as source) |
 | `--port`         | Prefer this llama-server port (default: auto 8000 → 8080) |
 | `--keep-server`  | Do not stop the llama-server if this tool started it |
@@ -125,19 +141,28 @@ Note: if llama-server was already running, this tool will not stop it.
 
 ```
 📝 summarize-me-this-text
-=======================================================================
+======================================================================
 
-📁 Found 3 file(s) to process.
+🎯 If you want to Focus on a particular point, write it here. (Optional. leave empty to skip to broad summaries)
+> impact de l'IA sur le travail
+🎯 Focus: impact de l'IA sur le travail
+
+📁 Found 1 file(s) to process.
 
 💾 Summaries will be saved to: ~/Documents
 
-📄 [1/3] lecture_notes.txt
-   🤖 Generating 3 summaries (detailed + structured + bullets)...
-   ✅ Saved → lecture_notes - Detailed Summary.md
-   ✅ Saved → lecture_notes - Structured Summary.md
-   ✅ Saved → lecture_notes - Bullets Summary.md
+✅ llama-server already healthy on port 8080
+   API: http://127.0.0.1:8080/v1
+🏷️  Asking model for filename keywords...
+   File label: IA emploi
 
-🎉 Done! 3 file(s) processed → 9 summaries generated
+📄 [1/1] interview.txt
+   🤖 Generating 3 summaries (detailed + structured + bullets)...
+   ✅ Saved → interview - IA emploi - Detailed Summary (fr).md
+   ✅ Saved → interview - IA emploi - Structured Summary (fr).md
+   ✅ Saved → interview - IA emploi - Bullets Summary (fr).md
+
+✅ Done! 1 file(s) processed → 3 summary(ies) in ~/Documents
 ```
 
 ---

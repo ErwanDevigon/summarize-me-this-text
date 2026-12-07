@@ -35,7 +35,14 @@ class LocalSummarizer:
             return base_url.removesuffix("/v1").rstrip("/")
         return f"{parsed.scheme}://{parsed.netloc}"
 
-    def _build_prompt(self, text: str, title: str, style: str, language: str = "fr") -> str:
+    def _build_prompt(
+        self,
+        text: str,
+        title: str,
+        style: str,
+        language: str = "fr",
+        focus: str | None = None,
+    ) -> str:
         style_instructions = {
             "concise": "Make a **very short** summary (300-500 words max). Get straight to the point.",
             "detailed": "Make a **complete and detailed** summary, keeping important nuances, examples and context.",
@@ -47,11 +54,20 @@ class LocalSummarizer:
         instruction = style_instructions.get(style.lower(), style_instructions["structured"])
         lang_name = "French" if language == "fr" else "English"
 
+        focus_block = ""
+        if focus:
+            focus_block = f"""
+**Thematic focus (mandatory):** {focus}
+- Cover ONLY what relates to this theme in the document
+- Ignore unrelated topics, tangents and side discussions
+- If the theme is barely present, say so briefly and summarize only the few relevant passages
+"""
+
         return f"""You are an excellent document summarization assistant.
 
 **Requested style:** {style}
 **Language:** {lang_name} (answer in {lang_name} only)
-
+{focus_block}
 {instruction}
 
 **Rules:**
@@ -71,11 +87,13 @@ class LocalSummarizer:
         title: str = "Document",
         language: str = "fr",
         styles: Iterable[str] | None = None,
+        focus: str | None = None,
         *,
         raise_on_error: bool = True,
     ) -> Dict[str, str]:
         """
         Generate summaries for the requested styles (default: detailed, structured, bullets).
+        Optional focus narrows the summary to one theme in the source text.
         Truncates input to fit the live server context window.
         If raise_on_error is True (default), raises SummarizeError when any style fails.
         """
@@ -86,11 +104,15 @@ class LocalSummarizer:
         n_ctx = self.get_n_ctx()
         max_tokens = self._completion_budget(n_ctx)
         print(f"   Context: n_ctx={n_ctx}, max_tokens={max_tokens}")
+        if focus:
+            print(f"   Focus  : {focus}")
 
         for style in wanted:
             print(f"   📝 Generating {style} summary...")
             try:
-                content = self._complete(text, title, style, language, n_ctx, max_tokens)
+                content = self._complete(
+                    text, title, style, language, n_ctx, max_tokens, focus=focus
+                )
             except SummarizeError as e:
                 failures.append(f"{style}: {e}")
                 if not raise_on_error:
@@ -158,6 +180,7 @@ class LocalSummarizer:
         language: str,
         n_ctx: int,
         max_tokens: int,
+        focus: str | None = None,
     ) -> str:
         """Shrink document text until prompt + completion fit in n_ctx."""
         overhead = self.count_tokens(SYSTEM_PROMPT) + 32
@@ -169,7 +192,7 @@ class LocalSummarizer:
             )
 
         # Empty-body prompt size, then fill remaining with document text.
-        empty_prompt = self._build_prompt("", title, style, language)
+        empty_prompt = self._build_prompt("", title, style, language, focus=focus)
         empty_tokens = self.count_tokens(empty_prompt)
         text_budget_tokens = budget - empty_tokens
         if text_budget_tokens < 128:
@@ -216,9 +239,12 @@ class LocalSummarizer:
         language: str,
         n_ctx: int,
         max_tokens: int,
+        focus: str | None = None,
     ) -> str:
-        fitted = self._fit_text(text, title, style, language, n_ctx, max_tokens)
-        prompt = self._build_prompt(fitted, title, style, language)
+        fitted = self._fit_text(
+            text, title, style, language, n_ctx, max_tokens, focus=focus
+        )
+        prompt = self._build_prompt(fitted, title, style, language, focus=focus)
         try:
             response = requests.post(
                 f"{self.base_url}/chat/completions",
@@ -263,15 +289,22 @@ class LocalSummarizer:
         title: str,
         source_file: str,
         language: str = "fr",
+        focus: str | None = None,
+        focus_label: str | None = None,
     ) -> None:
         """Save each summary to its own Markdown file."""
         for style, content in summaries.items():
-            file_path = output_path / f"{title} - {style.capitalize()} Summary ({language}).md"
+            mid = f" - {focus_label}" if focus_label else ""
+            file_path = (
+                output_path
+                / f"{title}{mid} - {style.capitalize()} Summary ({language}).md"
+            )
+            focus_line = f"**Focus:** {focus}\n" if focus else ""
             header = f"""# Summary: {title}
 
 **Style:** {style}
 **Language:** {language}
-**Source:** {source_file}
+{focus_line}**Source:** {source_file}
 
 ---
 
