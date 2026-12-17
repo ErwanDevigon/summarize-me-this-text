@@ -21,6 +21,57 @@ class SummarizeError(RuntimeError):
     """One or more summary styles failed."""
 
 
+def _strip_leaked_cot(text: str) -> str:
+    """
+    If the model prepends English planning then emits the real French answer,
+    keep from the first solid markdown structure (## / - ** / - ).
+    """
+    lines = text.splitlines()
+    start = 0
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("## ") or s.startswith("# "):
+            start = i
+            break
+        if s.startswith("- **") or s.startswith("* **"):
+            start = i
+            break
+        # French bullet section label often appears after CoT
+        if s.startswith("- ") and any(
+            ch in s.lower()
+            for ch in ("é", "è", "à", "ç", "œ", "thèse", "finance", "menace")
+        ):
+            start = i
+            break
+    cleaned = "\n".join(lines[start:]).strip()
+    return cleaned or text.strip()
+
+
+def _message_text(message: dict) -> str:
+    """
+    Extract usable assistant text from an OpenAI-compatible chat message.
+    MiniCPM / reasoning templates may put the real answer in reasoning_content
+    while content is a short stub (e.g. '- **').
+    """
+    content = (message.get("content") or "").strip()
+    reasoning = (
+        message.get("reasoning_content")
+        or message.get("reasoning")
+        or ""
+    )
+    if isinstance(reasoning, str):
+        reasoning = reasoning.strip()
+    else:
+        reasoning = ""
+    if len(content) >= 80:
+        raw = content
+    elif len(reasoning) > len(content):
+        raw = reasoning
+    else:
+        raw = content or reasoning
+    return _strip_leaked_cot(raw)
+
+
 class LocalSummarizer:
     def __init__(self, base_url: str = "http://127.0.0.1:8000/v1"):
         self.base_url = base_url.rstrip("/")
@@ -134,6 +185,156 @@ class LocalSummarizer:
             )
         return results
 
+    def answer_about_text(
+        self,
+        text: str,
+        question: str,
+        *,
+        title: str = "Document",
+        language: str = "fr",
+        history: Sequence[tuple[str, str]] | None = None,
+        system_prompt: str | None = None,
+    ) -> str:
+        """
+        Answer one question using only the source document (optional chat history).
+        Truncates the document to fit n_ctx; refuses off-topic via system prompt.
+        """
+        n_ctx = self.get_n_ctx()
+        max_tokens = self._qa_completion_budget(n_ctx)
+        turns = list(history or ())
+        fitted, turns = self._fit_qa_context(
+            text, title, language, n_ctx, max_tokens, history=turns
+        )
+        lang_name = "French" if language == "fr" else "English"
+        sys_prompt = system_prompt or (
+            "Answer ONLY from the provided source document. "
+            "Do not invent, guess, or use outside knowledge. "
+            "If the source lacks the answer, say so; never fabricate. "
+            "Prefer precise, detailed answers over short summaries. "
+            "Refuse questions outside that document."
+        )
+
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": sys_prompt},
+            {
+                "role": "user",
+                "content": (
+                    f"Source document title: {title}\n"
+                    f"Answer language: {lang_name} only.\n"
+                    f"Ground every claim in this source; do not invent.\n\n"
+                    f"--- SOURCE DOCUMENT ---\n{fitted}\n--- END SOURCE ---"
+                ),
+            },
+            {
+                "role": "assistant",
+                "content": (
+                    "Understood. I will answer faithfully from this source only — "
+                    "no invention, no outside knowledge — and refuse "
+                    "unrelated questions or say when the text is silent."
+                ),
+            },
+        ]
+        for past_q, past_a in turns:
+            messages.append({"role": "user", "content": past_q})
+            messages.append({"role": "assistant", "content": past_a})
+        messages.append(
+            {
+                "role": "user",
+                "content": (
+                    f"Question (answer faithfully from the source above only; "
+                    f"do not invent):\n{question}"
+                ),
+            }
+        )
+
+        try:
+            response = requests.post(
+                f"{self.base_url}/chat/completions",
+                json={
+                    "model": "local-model",
+                    "messages": messages,
+                    "temperature": 0.15,
+                    "max_tokens": max_tokens,
+                },
+                timeout=300,
+            )
+        except requests.exceptions.ConnectionError as e:
+            raise SummarizeError(
+                f"Could not connect to llama-server at {self.base_url}"
+            ) from e
+        except requests.RequestException as e:
+            raise SummarizeError(str(e)) from e
+
+        if response.status_code != 200:
+            body = response.text[:500].strip()
+            raise SummarizeError(f"HTTP {response.status_code}: {body}")
+
+        try:
+            return _message_text(response.json()["choices"][0]["message"])
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise SummarizeError(f"Malformed API response: {e}") from e
+
+    def _fit_qa_context(
+        self,
+        text: str,
+        title: str,
+        language: str,
+        n_ctx: int,
+        max_tokens: int,
+        history: Sequence[tuple[str, str]] | None = None,
+    ) -> tuple[str, list[tuple[str, str]]]:
+        """
+        Fit source text (+ recent history) into n_ctx.
+        Returns (fitted_text, history_kept). Drops oldest turns if needed.
+        """
+        overhead = 64
+        wrapper = (
+            f"Source document title: {title}\n"
+            f"Answer language: {'French' if language == 'fr' else 'English'} only.\n\n"
+            f"--- SOURCE DOCUMENT ---\n\n--- END SOURCE ---"
+        )
+        wrapper_tokens = self.count_tokens(wrapper)
+        turns = list(history or ())
+
+        def history_tokens(turns_: Sequence[tuple[str, str]]) -> int:
+            if not turns_:
+                return 0
+            blob = "".join(f"\nQ: {q}\nA: {a}" for q, a in turns_)
+            return self.count_tokens(blob)
+
+        while True:
+            h_tokens = history_tokens(turns)
+            budget = n_ctx - max_tokens - overhead - h_tokens - wrapper_tokens
+            if budget >= 128:
+                break
+            if not turns:
+                raise SummarizeError(
+                    f"Context window too small for Q&A (n_ctx={n_ctx})."
+                )
+            turns.pop(0)
+
+        fitted = text
+        if self.count_tokens(text) > budget:
+            lo, hi = 0, len(text)
+            best = ""
+            while lo <= hi:
+                mid = (lo + hi) // 2
+                candidate = text[:mid].rstrip()
+                if mid < len(text):
+                    candidate += "\n\n[... truncated to fit model context ...]"
+                if self.count_tokens(candidate) <= budget:
+                    best = candidate
+                    lo = mid + 1
+                else:
+                    hi = mid - 1
+            if not best:
+                raise SummarizeError(
+                    f"Could not fit document into Q&A context (n_ctx={n_ctx})."
+                )
+            fitted = best
+
+        return fitted, turns
+
     def get_n_ctx(self) -> int:
         if self._n_ctx is not None:
             return self._n_ctx
@@ -171,6 +372,11 @@ class LocalSummarizer:
     def _completion_budget(n_ctx: int) -> int:
         # Leave most of the window for the prompt; still allow a solid summary.
         return max(256, min(4096, n_ctx // 4))
+
+    @staticmethod
+    def _qa_completion_budget(n_ctx: int) -> int:
+        # Follow-up answers should stay detailed — more room than a style summary.
+        return max(512, min(6144, n_ctx // 3))
 
     def _fit_text(
         self,
@@ -271,7 +477,47 @@ class LocalSummarizer:
             raise SummarizeError(f"HTTP {response.status_code}: {body}")
 
         try:
-            return response.json()["choices"][0]["message"]["content"].strip()
+            return _message_text(response.json()["choices"][0]["message"])
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise SummarizeError(f"Malformed API response: {e}") from e
+
+    def raw_complete(
+        self,
+        *,
+        system: str,
+        user: str,
+        max_tokens: int,
+        temperature: float = 0.2,
+        timeout: float = 600.0,
+    ) -> str:
+        """Low-level chat completion (degrease / helpers)."""
+        try:
+            response = requests.post(
+                f"{self.base_url}/chat/completions",
+                json={
+                    "model": "local-model",
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                },
+                timeout=timeout,
+            )
+        except requests.exceptions.ConnectionError as e:
+            raise SummarizeError(
+                f"Could not connect to llama-server at {self.base_url}"
+            ) from e
+        except requests.RequestException as e:
+            raise SummarizeError(str(e)) from e
+
+        if response.status_code != 200:
+            body = response.text[:500].strip()
+            raise SummarizeError(f"HTTP {response.status_code}: {body}")
+
+        try:
+            return _message_text(response.json()["choices"][0]["message"])
         except (KeyError, IndexError, TypeError, ValueError) as e:
             raise SummarizeError(f"Malformed API response: {e}") from e
 
@@ -291,8 +537,10 @@ class LocalSummarizer:
         language: str = "fr",
         focus: str | None = None,
         focus_label: str | None = None,
+        youtube_header: str = "",
     ) -> None:
         """Save each summary to its own Markdown file."""
+        yt_block = f"{youtube_header}\n" if youtube_header else ""
         for style, content in summaries.items():
             mid = f" - {focus_label}" if focus_label else ""
             file_path = (
@@ -302,7 +550,7 @@ class LocalSummarizer:
             focus_line = f"**Focus:** {focus}\n" if focus else ""
             header = f"""# Summary: {title}
 
-**Style:** {style}
+{yt_block}**Style:** {style}
 **Language:** {language}
 {focus_line}**Source:** {source_file}
 

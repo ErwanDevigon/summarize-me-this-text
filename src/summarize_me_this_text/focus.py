@@ -159,7 +159,7 @@ def ask_focus_theme(prefilled: str | None = None) -> str | None:
 
     print(
         "\n🎯 If you want to Focus on a particular point, write it here. "
-        "(Optional. leave empty to skip to broad summaries)"
+        "(Optional — Enter alone = no focus / broad summaries)"
     )
     try:
         answer = input("> ").strip()

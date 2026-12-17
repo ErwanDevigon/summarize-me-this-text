@@ -1,7 +1,7 @@
 [project]
 name = "summarize-me-this-text"
 version = "2.4.0"
-description = "Local AI text summarizer - Fast and user-friendly with Gemma-4 12B"
+description = "Local AI text summarizer - Fast and user-friendly with MiniCPM5"
 requires-python = ">=3.10"
 dependencies = ["requests"]
 
